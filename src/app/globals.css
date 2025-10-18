@@ -1,26 +1,293 @@
-@import "tailwindcss";
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+/* --- Reset / Base --- */
+html,
+body {
+  margin: 0;
+  padding: 0;
+  font-family: var(--font-sans, ui-sans-serif, system-ui);
+  background: #f9fafb;
+  color: #111827;
+  overflow-x: hidden;
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+/* --- Navbar --- */
+.navbar-text {
+  font-weight: 600; /* slightly bolder */
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+/* --- Hero Shine Effect --- */
+.shiny-text {
+  position: relative;
+  background: linear-gradient(
+    90deg,
+    #1f2937 20%,
+    #9ca3af 50%,
+    #1f2937 80%
+  );
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation: shineSweep 12s ease-in-out infinite;
+  background-size: 200% auto;
+}
+
+@keyframes shineSweep {
+  0% {
+    background-position: 200% center;
+  }
+  100% {
+    background-position: -200% center;
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+/* --- Stats Shimmer Glow (synced with hero) --- */
+.shiny-glow {
+  position: relative;
+  overflow: hidden;
 }
+
+.shiny-glow::after {
+  content: "";
+  position: absolute;
+  top: -50%;
+  left: -50%;
+  width: 200%;
+  height: 200%;
+  background: linear-gradient(
+    120deg,
+    transparent,
+    rgba(255, 255, 255, 0.35),
+    transparent
+  );
+  transform: rotate(25deg);
+  animation: shimmer 12s ease-in-out infinite;
+}
+
+@keyframes shimmer {
+  0% {
+    transform: translateX(-200%) rotate(25deg);
+  }
+  100% {
+    transform: translateX(200%) rotate(25deg);
+  }
+}
+
+/* --- Card Hover Float & Glow --- */
+.hover\:float-card {
+  transition: transform 0.4s ease, box-shadow 0.4s ease, border 0.4s ease;
+}
+.hover\:float-card:hover {
+  transform: translateY(-6px) scale(1.02);
+  box-shadow: 0 12px 24px rgba(0, 0, 0, 0.15);
+  border: 1px solid rgba(147, 197, 253, 0.5);
+}
+
+/* --- Background Ribbons --- */
+.bg-ribbons {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.bg-ribbons::before,
+.bg-ribbons::after {
+  content: "";
+  position: absolute;
+  width: 200%;
+  height: 250%;
+  background: repeating-linear-gradient(
+    120deg,
+    rgba(180, 180, 200, 0.05) 0%,
+    rgba(200, 200, 220, 0.08) 10%,
+    transparent 12%
+  );
+  animation: ribbonMove 25s linear infinite;
+}
+
+.bg-ribbons::after {
+  animation-duration: 40s;
+  opacity: 0.4;
+}
+
+@keyframes ribbonMove {
+  0% {
+    transform: translateX(0) translateY(0);
+  }
+  100% {
+    transform: translateX(-15%) translateY(-10%);
+  }
+}
+
+/* --- Blurry Blobs --- */
+.blob {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(80px);
+  opacity: 0.25;
+  animation: floatBlob 25s ease-in-out infinite alternate;
+}
+.blob-1 {
+  width: 380px;
+  height: 380px;
+  top: -80px;
+  left: -80px;
+  background: #9ca3af;
+}
+.blob-2 {
+  width: 300px;
+  height: 300px;
+  bottom: 60px;
+  right: -60px;
+  background: #6b7280;
+}
+.blob-3 {
+  width: 260px;
+  height: 260px;
+  top: 30%;
+  right: 20%;
+  background: #d1d5db;
+}
+.blob-4 {
+  width: 220px;
+  height: 220px;
+  bottom: 20%;
+  left: 15%;
+  background: #e5e7eb;
+}
+@keyframes floatBlob {
+  0% {
+    transform: translateY(0) scale(1);
+  }
+  100% {
+    transform: translateY(-30px) scale(1.05);
+  }
+}
+
+/* --- Sparkle Particles --- */
+.sparkle {
+  position: absolute;
+  width: 4px;
+  height: 4px;
+  background: rgba(255, 255, 255, 0.7);
+  border-radius: 50%;
+  animation: sparkleTwinkle 4s infinite;
+}
+.sparkle:nth-child(odd) {
+  animation-delay: 2s;
+}
+@keyframes sparkleTwinkle {
+  0%, 100% {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+/* --- Marquee (Ticker) --- */
+.marquee {
+  display: inline-block;
+  animation: marqueeScroll 40s linear infinite;
+}
+@keyframes marqueeScroll {
+  0% {
+    transform: translateX(0%);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+/* --- Section Fade-Up Animation --- */
+.fade-up {
+  opacity: 0;
+  transform: translateY(20px);
+  animation: fadeUp 1s ease-out forwards;
+}
+@keyframes fadeUp {
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.fade-delay-1 { animation-delay: 0.2s; }
+.fade-delay-2 { animation-delay: 0.4s; }
+.fade-delay-3 { animation-delay: 0.6s; }
+.fade-delay-4 { animation-delay: 0.8s; }
+/* --- Frosted Silver-White Global Background (Monster Ultra Base) --- */
+.bg-frost {
+  background: linear-gradient(180deg, #fafbfc 0%, #f2f5f7 100%);
+  background-attachment: fixed;
+  color-scheme: light;
+}
+
+/* --- Ambient Cool-Cyan Edge Glow --- */
+.ambient-glow {
+  position: relative;
+}
+.ambient-glow::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(
+    600px 300px at 20% 20%,
+    rgba(20, 213, 216, 0.15),
+    transparent 70%
+  ),
+  radial-gradient(
+    600px 300px at 80% 80%,
+    rgba(122, 92, 255, 0.1),
+    transparent 70%
+  );
+  filter: blur(40px) saturate(120%);
+  opacity: 0.9;
+  z-index: -1;
+}
+
+/* --- Chrome Gradient Sweep (cyan → violet shimmer every 7s) --- */
+@keyframes chromeShine {
+  0% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
+}
+.chrome-text {
+  background: linear-gradient(90deg, #14d5d8, #5b46ff, #7a5cff);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-size: 200% auto;
+  animation: chromeShine 7s linear infinite;
+  filter: saturate(130%);
+}
+
+/* --- Cinematic Intro Fade --- */
+@keyframes cinematicFade {
+  0% {
+    opacity: 0;
+    background-color: black;
+  }
+  50% {
+    opacity: 1;
+    background-color: #fafbfc;
+  }
+  100% {
+    opacity: 1;
+    background-color: transparent;
+  }
+}
+.cinematic-intro {
+  animation: cinematicFade 1.6s ease-in-out forwards;
+}
+

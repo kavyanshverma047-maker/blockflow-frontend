@@ -1,96 +1,152 @@
+// src/hooks/useMarketData.ts
 "use client";
 
-import { useEffect, useState } from "react";
+/**
+ * Hook: useMarketData
+ * ------------------------------------------------
+ * ✅ Realtime WebSocket + fallback REST polling
+ * ✅ Keeps orderbook, recent trades & 24h summary synced
+ * ✅ Auto reconnects on WS close
+ * ✅ Used across Spot / Futures / Options pages
+ */
 
-const API_BASE = "https://blockflow-v5-1.onrender.com"; // ✅ Correct Render backend URL
-
-interface Trade {
-  id: number;
-  user: string;
-  pair: string;
-  price: number;
-  amount: number;
-  leverage?: number;
-  type?: string;
-  side?: string;
-}
+import { useEffect, useRef, useState } from "react";
 
 interface Orderbook {
   bids: [number, number][];
   asks: [number, number][];
+  price?: number;
 }
 
-interface Summary {
-  users: number;
-  spot_trades: number;
-  margin_trades: number;
-  futures_trades: number;
-  pnl_sum: number;
-  total_assets: number;
+interface MarketSummary {
+  high: number;
+  low: number;
+  volume: number;
+  desc?: string;
 }
 
-export function useMarketData(market: "usdm" | "coinm") {
-  const [trades, setTrades] = useState<Trade[]>([]);
-  const [orderbook, setOrderbook] = useState<Orderbook | null>(null);
-  const [summary, setSummary] = useState<Summary | null>(null);
-  const [loading, setLoading] = useState(true);
+interface Trade {
+  id: string | number;
+  side: "buy" | "sell";
+  price: number;
+  amount: number;
+  timestamp: string;
+}
+
+interface HookProps {
+  apiBase: string;
+  wsBase: string;
+  symbol: string;
+}
+
+interface UseMarketDataResult {
+  orderbook: Record<string, Orderbook>;
+  trades: Record<string, Trade[]>;
+  summary: Record<string, MarketSummary>;
+  wsConnected: boolean;
+  latestOrderbook?: any;
+  refresh: () => Promise<void>;
+}
+
+function useMarketData({ apiBase, wsBase, symbol }: HookProps): UseMarketDataResult {
+  const [orderbook, setOrderbook] = useState<Record<string, Orderbook>>({});
+  const [trades, setTrades] = useState<Record<string, Trade[]>>({});
+  const [summary, setSummary] = useState<Record<string, MarketSummary>>({});
   const [wsConnected, setWsConnected] = useState(false);
+  const [latestOrderbook, setLatestOrderbook] = useState<any>(null);
 
-  // 🔁 Fetch data from backend REST APIs
-  const fetchData = async () => {
+  const wsRef = useRef<WebSocket | null>(null);
+  const reconnectRef = useRef<NodeJS.Timeout | null>(null);
+
+  // 🧠 REST fallback fetch
+  const refresh = async () => {
     try {
-      const [tradesRes, orderRes, summaryRes] = await Promise.all([
-        fetch(`${API_BASE}/api/trades`),
-        fetch(`${API_BASE}/api/market/orderbook`),
-        fetch(`${API_BASE}/api/ledger/summary`),
+      const [orderRes, tradeRes, summaryRes] = await Promise.all([
+        fetch(`${apiBase}/api/market/orderbook?symbol=${symbol}`),
+        fetch(`${apiBase}/api/trades?symbol=${symbol}`),
+        fetch(`${apiBase}/api/market/summary?symbol=${symbol}`)
       ]);
-
-      const tradesData = await tradesRes.json();
-      const orderData = await orderRes.json();
-      const summaryData = await summaryRes.json();
-
-      setTrades(tradesData[market === "usdm" ? "futures_usdm" : "futures_coinm"] || []);
-      setOrderbook(orderData);
-      setSummary(summaryData);
-      setLoading(false);
+      const [orderJson, tradeJson, summaryJson] = await Promise.all([
+        orderRes.json(),
+        tradeRes.json(),
+        summaryRes.json()
+      ]);
+      setOrderbook((prev) => ({ ...prev, [symbol]: orderJson }));
+      setTrades((prev) => ({ ...prev, [symbol]: tradeJson }));
+      setSummary((prev) => ({ ...prev, [symbol]: summaryJson }));
     } catch (err) {
-      console.error("❌ Error fetching market data:", err);
-      setLoading(false);
+      console.error("Error refreshing market data", err);
     }
   };
 
-  // 🧠 WebSocket connection (for live updates)
+  // ⚡ WebSocket connection
   useEffect(() => {
-    fetchData(); // initial load
+    if (!symbol || !wsBase) return;
 
-    const ws = new WebSocket(`wss://blockflow-v5-1.onrender.com/ws`);
-    ws.onopen = () => {
+    const wsUrl = `${wsBase.replace(/\/$/, "")}/ws`;
+    console.log("Connecting WS:", wsUrl);
+
+    const socket = new WebSocket(wsUrl);
+    wsRef.current = socket;
+
+    socket.onopen = () => {
       console.log("✅ WebSocket connected");
       setWsConnected(true);
+      socket.send(JSON.stringify({ action: "subscribe", symbol }));
     };
-    ws.onclose = () => {
-      console.warn("⚠️ WebSocket disconnected");
-      setWsConnected(false);
-    };
-    ws.onerror = (err) => console.error("❌ WebSocket error:", err);
 
-    ws.onmessage = (msg) => {
+    socket.onmessage = (event) => {
       try {
-        const data = JSON.parse(msg.data);
-        if (data.type === "trade" && data.market?.includes("futures")) {
-          setTrades((prev) => [data.trade, ...prev.slice(0, 50)]);
+        const data = JSON.parse(event.data);
+
+        if (data.type === "orderbook") {
+          setOrderbook((prev) => ({ ...prev, [data.symbol]: data.data }));
+          setLatestOrderbook(data);
+        } else if (data.type === "trade") {
+          setTrades((prev) => ({
+            ...prev,
+            [data.symbol]: [data.data, ...(prev[data.symbol] || [])].slice(0, 200)
+          }));
+        } else if (data.type === "summary") {
+          setSummary((prev) => ({ ...prev, [data.symbol]: data.data }));
         }
-        if (data.type === "orderbook_update") {
-          setOrderbook(data.book);
-        }
-      } catch (e) {
-        console.error("⚠️ Error parsing WS message", e);
+      } catch (err) {
+        console.error("WS message error:", err);
       }
     };
 
-    // cleanup
-    return () => ws.close();
-  }, [market]);
+    socket.onclose = () => {
+      console.warn("❌ WS closed, retrying...");
+      setWsConnected(false);
+      reconnectRef.current = setTimeout(() => {
+        useMarketData({ apiBase, wsBase, symbol });
+      }, 2500);
+    };
 
-  return { trades, orderbook, summary, loading, wsConnected };
+    socket.onerror = (err) => {
+      console.error("WebSocket error:", err);
+      socket.close();
+    };
+
+    return () => {
+      if (wsRef.current) wsRef.current.close();
+      if (reconnectRef.current) clearTimeout(reconnectRef.current);
+    };
+  }, [symbol, wsBase]);
+
+  // fallback poll (every 5s if no WS)
+  useEffect(() => {
+    if (!wsConnected) {
+      const poll = setInterval(() => refresh(), 5000);
+      return () => clearInterval(poll);
+    }
+  }, [wsConnected, symbol]);
+
+  useEffect(() => {
+    refresh();
+  }, [symbol]);
+
+  return { orderbook, trades, summary, wsConnected, latestOrderbook, refresh };
 }
+
+export default useMarketData;
